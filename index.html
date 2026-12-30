@@ -80,6 +80,7 @@ const brands=[...new Set(items.map(i=>i.brand).filter(Boolean))].sort();
 if(brand!=='All'&&!brands.includes(brand))brand='All';
 const list=items.filter(i=>(cat==='All'||i.category===cat)&&(brand==='All'||i.brand===brand)).sort((a,b)=>b.id.localeCompare(a.id));
 return `<header><h1>Closet</h1><button class="p" data-a="add">+ Add Item</button></header>
+<form class="row" id="quick" style="margin-bottom:10px"><input id="q" required autocomplete="off" placeholder="e.g. white Air Force 1s" aria-label="Quick add an item" style="flex:1;min-width:0"><button>Add</button></form>
 ${chips(['All',...CATS],cat,'cat')}
 <select id="brand" class="w" aria-label="Filter by brand"><option value="All">All brands</option>${opts(brands,brand)}</select>
 <div class="grid">${list.map(i=>`<button class="card" data-a="edit" data-v="${i.id}"><img src="${i.photo}" alt="" loading="lazy"><div>${esc(i.name)}<small>${esc(i.brand||'Unknown')}</small></div></button>`).join('')}</div>
@@ -153,6 +154,19 @@ sheet();toast('Details filled in. Check them, then save.')
 if(draft===d){btn.disabled=false;btn.textContent='Auto-ID with AI'}}
 finally{clearTimeout(to)}}
 
+function parse(t){const l=t.toLowerCase(),f=a=>(a.find(([r])=>r.test(l))||[])[1];
+const category=f([[/air ?force|jordan|dunk|yeezy|samba|sneaker|shoe|boot|loafer|slide|sandal/,'Shoes'],[/hoodie|jacket|coat|sweatshirt|blazer|puffer|zip[ -]?up/,'Hoodie/Jacket'],[/jeans|pants|shorts\b|jogger|cargos?\b|trouser|skirt|legging/,'Bottom'],[/shirt|\btee\b|\btop\b|polo|jersey|sweater/,'Top'],[/\bhat\b|\bcap\b|beanie|watch|belt|bag\b|backpack|chain|sunglasses|socks/,'Accessory']]);
+const color=COLORS.find(c=>new RegExp('\\b'+c.toLowerCase()+'\\b').test(l))||f([[/\bgray\b/,'Grey'],[/cream|khaki|\btan\b/,'Beige']]);
+const brand=f([[/nike|air ?force|jordan|dunk/,'Nike'],[/adidas|samba|yeezy/,'Adidas'],[/new balance/,'New Balance'],[/puma/,'Puma'],[/converse/,'Converse'],[/\bvans\b/,'Vans'],[/zara/,'Zara'],[/h&m/,'H&M'],[/uniqlo/,'Uniqlo'],[/carhartt/,'Carhartt'],[/lululemon/,'Lululemon']])||'Unknown';
+const style=f([[/blazer|suit|dress|loafer|oxford/,'Formal'],[/gym|running|athletic|jersey|legging/,'Athletic'],[/hoodie|cargo|air ?force|jordan|dunk|puffer/,'Streetwear']])||'Casual';
+return{name:t,brand,category,color,style}}
+function placeholder(t){const c=document.createElement('canvas');c.width=c.height=600;const x=c.getContext('2d');
+x.fillStyle='#222';x.fillRect(0,0,600,600);x.fillStyle='#fff';x.font='600 44px sans-serif';x.textAlign='center';
+const w=t.split(' ');for(let i=0;i<w.length&&i<12;i+=2)x.fillText(w.slice(i,i+2).join(' '),300,220+i*30,560);
+return c.toDataURL('image/jpeg',.75)}
+async function quickAdd(t){const p=parse(t),d={id:uid(),photo:placeholder(t),...p};
+if(!p.category||!p.color){draft={...d,category:p.category||'Top',color:p.color||'Black'};sheet();return toast('Check the category and color, then save.')}
+try{await put('items',d);cat=brand='All';await load();toast('Added to '+p.category)}catch{toast('Could not save. Your iPhone storage may be full.')}}
 function score(set){let n=0;
 set.forEach((a,x)=>set.slice(x+1).forEach(b=>{
 n+=a.style===b.style?4:-3;
@@ -202,6 +216,7 @@ nokey:()=>{localStorage.removeItem(KEY);render()}};
 
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
 try{await actions[b.dataset.a](b.dataset.v,b)}catch(err){console.error(err);toast('Could not complete that. Your iPhone storage may be full.')}});
+document.addEventListener('submit',e=>{if(e.target.id!=='quick')return;e.preventDefault();const t=$('#q').value.trim();if(t){$('#q').value='';quickAdd(t)}});
 document.addEventListener('input',e=>{const k=e.target.dataset.k;if(k&&draft)draft[k]=e.target.value});
 document.addEventListener('change',e=>{if(e.target.id==='brand'){brand=e.target.value;render()}});
 $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
