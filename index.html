@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Closet">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Closet</title>
+<style>
+:root{color-scheme:dark;--c:#141414;--l:#262626;--m:#8e8e93;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:#000;color:#fff;font:16px -apple-system,system-ui,sans-serif;padding:calc(var(--t) + 12px) 16px calc(var(--b) + 84px)}
+h1{font-size:34px;letter-spacing:-.02em}h2{font-size:20px;margin:24px 0 10px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;min-height:48px}
+button,select,input,.btn{font:inherit;color:#fff;background:var(--c);border:1px solid var(--l);border-radius:14px;min-height:48px;padding:0 16px}
+button:active,.btn:active{opacity:.6}button:disabled{opacity:.4}
+.p{background:#fff;color:#000;border-color:#fff;font-weight:600}.d{color:#ff453a}.w{width:100%;margin-top:10px}
+.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.chips{display:flex;gap:8px;overflow-x:auto;margin-bottom:10px;scrollbar-width:none}
+.chips button{white-space:nowrap;border-radius:24px;min-height:44px}.chips .on{background:#fff;color:#000}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.card{background:var(--c);border-radius:18px;overflow:hidden;text-align:left;padding:0;border:0;display:block;width:100%}
+.card img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+.card div{padding:8px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+small{color:var(--m);font-size:13px;display:block}
+.empty{color:var(--m);text-align:center;padding:48px 20px;line-height:1.5}
+.slot{display:flex;align-items:center;gap:12px;background:var(--c);border-radius:18px;padding:10px;margin-top:10px;animation:in .25s}
+.slot img{width:88px;height:88px;object-fit:cover;border-radius:12px}.slot span{flex:1;min-width:0}
+.slot button.on{background:#fff}
+.saved{background:var(--c);border-radius:18px;padding:10px;margin-bottom:10px}
+.saved .row img{width:56px;height:56px;object-fit:cover;border-radius:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>button{flex:1}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#000;border-top:1px solid var(--l);padding-bottom:var(--b)}
+nav button{flex:1;background:none;border:0;min-height:60px;color:var(--m)}nav .on{color:#fff;font-weight:700}
+#sheet{position:fixed;inset:0;z-index:2;background:#000;overflow-y:auto;padding:calc(var(--t) + 8px) 16px calc(var(--b) + 24px);transform:translateY(100%);visibility:hidden;transition:.3s}
+#sheet.open{transform:none;visibility:visible}
+#sheet img{width:100%;max-height:320px;object-fit:contain;background:var(--c);border-radius:18px}
+label{display:block;color:var(--m);font-size:13px;margin-top:12px}
+label>*{display:block;width:100%;margin-top:4px;color:#fff;font-size:16px}
+#toast{position:fixed;z-index:3;left:16px;right:16px;top:calc(var(--t) + 8px);background:#fff;color:#000;border-radius:14px;padding:14px;display:none}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<div id="sheet" role="dialog" aria-modal="true"></div>
+<div id="toast" role="status"></div>
+<input type="file" accept="image/*" id="file" hidden>
+<script>
+const CATS=['Top','Hoodie/Jacket','Bottom','Shoes','Accessory'],
+STYLES=['Casual','Streetwear','Athletic','Formal'],
+COLORS=['Black','White','Grey','Navy','Beige','Brown','Red','Orange','Yellow','Green','Blue','Purple','Pink','Multi'],
+NEUTRAL=COLORS.slice(0,6),KEY='geminiKey';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let db,items=[],outfits=[],tab='Closet',cat='All',brand='All',draft,look={},locks={},use={'Hoodie/Jacket':true,Accessory:true},vibe='Any',timer;
+
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(timer);timer=setTimeout(()=>t.style.display='none',4000)}
+function open_(){return new Promise((ok,no)=>{const r=indexedDB.open('closet',1);
+r.onupgradeneeded=()=>['items','outfits'].forEach(s=>r.result.createObjectStore(s,{keyPath:'id'}));
+r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+function tx(store,mode,fn){return new Promise((ok,no)=>{const t=db.transaction(store,mode),r=fn(t.objectStore(store));
+t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})}
+const put=(s,v)=>tx(s,'readwrite',o=>o.put(v)),del=(s,id)=>tx(s,'readwrite',o=>o.delete(id));
+async function load(){items=await tx('items','readonly',o=>o.getAll());outfits=await tx('outfits','readonly',o=>o.getAll());render()}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const byId=id=>items.find(i=>i.id===id);
+const opts=(a,v)=>a.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('');
+const chips=(a,v,act)=>`<div class="chips">${a.map(x=>`<button class="${x===v?'on':''}" data-a="${act}" data-v="${x}">${x}</button>`).join('')}</div>`;
+
+function closet(){
+const brands=[...new Set(items.map(i=>i.brand).filter(Boolean))].sort();
+if(brand!=='All'&&!brands.includes(brand))brand='All';
+const list=items.filter(i=>(cat==='All'||i.category===cat)&&(brand==='All'||i.brand===brand)).sort((a,b)=>b.id.localeCompare(a.id));
+return `<header><h1>Closet</h1><button class="p" data-a="add">+ Add Item</button></header>
+${chips(['All',...CATS],cat,'cat')}
+<select id="brand" class="w" aria-label="Filter by brand"><option value="All">All brands</option>${opts(brands,brand)}</select>
+<div class="grid">${list.map(i=>`<button class="card" data-a="edit" data-v="${i.id}"><img src="${i.photo}" alt="" loading="lazy"><div>${esc(i.name)}<small>${esc(i.brand||'Unknown')}</small></div></button>`).join('')}</div>
+${list.length?'':`<p class="empty">${items.length?'No items match these filters.':'Your closet is empty. Tap + Add Item to photograph your first piece.'}</p>`}`}
+
+function outfitView(){
+const slots=CATS.filter(c=>look[c]&&byId(look[c]));
+return `<header><h1>Outfits</h1></header>
+${chips(['Any',...STYLES],vibe,'vibe')}
+<div class="chips">${['Hoodie/Jacket','Accessory'].map(c=>`<button class="${use[c]?'on':''}" data-a="use" data-v="${c}">${use[c]?'✓ ':''}${c}</button>`).join('')}</div>
+<button class="p w" data-a="gen">Generate Outfit</button>
+${slots.map(c=>{const i=byId(look[c]);return `<div class="slot"><img src="${i.photo}" alt=""><span>${esc(i.name)}<small>${c}, ${esc(i.color)}, ${esc(i.style)}</small></span><button class="${locks[c]?'on':''}" data-a="lock" data-v="${c}" aria-label="${locks[c]?'Unlock':'Lock'} ${c}">${locks[c]?'🔒':'🔓'}</button></div>`}).join('')}
+${slots.length?'<button class="w" data-a="save">Save Outfit</button>':''}
+<h2>Saved outfits</h2>
+${outfits.length?[...outfits].reverse().map(o=>`<div class="saved"><div class="row">${o.ids.map(byId).filter(Boolean).map(i=>`<img src="${i.photo}" alt="${esc(i.name)}">`).join('')}</div><div class="row" style="margin-top:8px"><button data-a="show" data-v="${o.id}">Wear this</button><button class="d" data-a="unsave" data-v="${o.id}">Delete</button></div></div>`).join(''):'<p class="empty">Outfits you save appear here.</p>'}`}
+
+function settings(){
+const has=localStorage.getItem(KEY);
+return `<header><h1>Settings</h1></header>
+<h2>AI auto-ID (optional)</h2>
+<small>${has?'A key is saved. Open any item to use Auto-ID with AI.':'Paste a Gemini API key from Google AI Studio. It stays on this device.'}</small>
+<label>Gemini API key<input type="password" id="key" autocomplete="off" autocapitalize="off" value="${esc(has||'')}"></label>
+<button class="p w" data-a="key">Save key</button>${has?'<button class="d w" data-a="nokey">Remove key</button>':''}
+<a class="btn w" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a key</a>
+<h2>Storage</h2><small>${items.length} items and ${outfits.length} outfits, saved only on this iPhone. Deleting the app or clearing website data erases them.</small>`}
+
+function render(){
+$('#app').innerHTML=tab==='Closet'?closet():tab==='Outfits'?outfitView():settings();
+$('#nav').innerHTML=['Closet','Outfits','Settings'].map(t=>`<button class="${t===tab?'on':''}" data-a="tab" data-v="${t}">${t}</button>`).join('')}
+
+function sheet(){
+const d=draft,sel=(k,l,a)=>`<label>${l}<select data-k="${k}">${opts(a,d[k])}</select></label>`,
+inp=(k,l)=>`<label>${l}<input data-k="${k}" value="${esc(d[k])}"></label>`;
+$('#sheet').innerHTML=`<header><button data-a="close">Cancel</button><button class="p" data-a="store">Save item</button></header>
+<img src="${d.photo}" alt="Item photo"><button class="w" data-a="photo">Change photo</button>
+${localStorage.getItem(KEY)?'<button class="p w" data-a="ai">Auto-ID with AI</button>':''}
+${inp('name','Name')}${inp('brand','Brand')}${sel('category','Category',CATS)}${sel('color','Primary color',COLORS)}${sel('style','Style',STYLES)}
+<button class="w" data-a="lens">Search Brand (Google Lens)</button>
+<small style="margin-top:6px">Choose the Google app in the share menu to search the photo.</small>
+<button class="w" data-a="google">Search by description</button>
+${byId(d.id)?'<button class="d w" data-a="remove">Delete item</button>':''}`;
+$('#sheet').classList.add('open')}
+const close=()=>{$('#sheet').classList.remove('open');draft=null};
+
+function compress(file){return new Promise((ok,no)=>{const img=new Image(),url=URL.createObjectURL(file);
+img.onload=()=>{const s=Math.min(1,800/img.width),c=document.createElement('canvas');
+c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',.75))};
+img.onerror=()=>{URL.revokeObjectURL(url);no(new Error('bad image'))};img.src=url})}
+
+async function autoID(btn){
+const d=draft;btn.disabled=true;btn.textContent='Identifying…';
+const str={type:'STRING'},en=a=>({type:'STRING',enum:a});
+const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),30000);
+try{
+const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',{method:'POST',signal:ctl.signal,
+headers:{'Content-Type':'application/json','x-goog-api-key':localStorage.getItem(KEY)},
+body:JSON.stringify({contents:[{parts:[{text:'Identify the main clothing item. Give brand only if a logo or tag is clearly visible, otherwise "Unknown". Give a short name.'},{inlineData:{mimeType:'image/jpeg',data:d.photo.split(',')[1]}}]}],
+generationConfig:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{brand:str,name:str,category:en(CATS),color:en(COLORS),style:en(STYLES)},required:['brand','name','category','color','style']}}})});
+const j=await r.json().catch(()=>({}));
+if(!r.ok){const m=j.error?.message||'';
+throw new Error(r.status===429?'Rate limit reached (429). Wait a minute, or try again tomorrow if the daily quota is used up.':r.status===401||r.status===403||/api key/i.test(m)?'That API key was rejected. Check it in Settings.':`Gemini error ${r.status}: ${m}`)}
+const text=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
+let o;try{o=JSON.parse(text)}catch{throw new Error('The AI reply could not be read. Try again.')}
+if(draft!==d)return;
+if(o.name)d.name=String(o.name);if(o.brand)d.brand=String(o.brand);
+if(CATS.includes(o.category))d.category=o.category;if(COLORS.includes(o.color))d.color=o.color;if(STYLES.includes(o.style))d.style=o.style;
+sheet();toast('Details filled in. Check them, then save.')
+}catch(e){toast(e.name==='AbortError'?'The request timed out. Try again.':e instanceof TypeError?'No connection to Gemini. Check your internet.':e.message);
+if(draft===d){btn.disabled=false;btn.textContent='Auto-ID with AI'}}
+finally{clearTimeout(to)}}
+
+function score(set){let n=0;
+set.forEach((a,x)=>set.slice(x+1).forEach(b=>{
+n+=a.style===b.style?4:-3;
+const an=NEUTRAL.includes(a.color),bn=NEUTRAL.includes(b.color);
+n+=an&&bn?2:an||bn?3:a.color===b.color?1:-6}));
+if(vibe!=='Any')set.forEach(i=>n+=i.style===vibe?6:-8);
+return n/Math.max(1,set.length)}
+
+function generate(){
+const active=CATS.filter(c=>use[c]!==false||locks[c]);
+const pools=active.map(c=>[c,locks[c]&&byId(look[c])?[byId(look[c])]:items.filter(i=>i.category===c)]).filter(p=>p[1].length);
+if(!pools.length)return toast('Add some clothes in the Closet tab first.');
+const sig=o=>CATS.map(c=>o[c]||'').join(),prev=sig(look),all=new Map();
+for(let n=0;n<300;n++){const set=pools.map(p=>p[1][Math.random()*p[1].length|0]),o={};
+pools.forEach((p,k)=>o[p[0]]=set[k].id);all.set(sig(o),{o,s:score(set)+Math.random()})}
+if(all.size>1)all.delete(prev);
+const best=[...all.values()].sort((a,b)=>b.s-a.s).slice(0,6);
+look=best[Math.random()*best.length|0].o;render();
+const miss=['Top','Bottom','Shoes'].filter(c=>!look[c]);
+if(miss.length)toast('Missing from your closet: '+miss.join(', '))}
+
+const query=()=>[draft.brand==='Unknown'?'':draft.brand,draft.name||draft.color+' '+draft.category,'clothing'].join(' ').trim();
+const google=()=>window.open('https://www.google.com/search?q='+encodeURIComponent(query()),'_blank');
+
+const actions={
+tab:v=>{tab=v;render();scrollTo(0,0)},cat:v=>{cat=v;render()},vibe:v=>{vibe=v;render()},
+use:v=>{use[v]=!use[v];if(!use[v]){delete look[v];delete locks[v]}render()},
+add:()=>{draft=null;$('#file').click()},photo:()=>$('#file').click(),
+edit:v=>{draft={...byId(v)};sheet();$('#sheet').scrollTop=0},close,
+store:async()=>{const d=draft;if(!d)return;d.name=d.name.trim()||d.color+' '+d.category;d.brand=d.brand.trim()||'Unknown';
+await put('items',d);close();await load();toast('Item saved')},
+remove:async()=>{const b=$('[data-a=remove]');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete';return}
+const id=draft.id;await del('items',id);CATS.forEach(c=>{if(look[c]===id){delete look[c];delete locks[c]}});
+for(const o of outfits.filter(o=>o.ids.includes(id))){o.ids=o.ids.filter(x=>x!==id);await(o.ids.length?put('outfits',o):del('outfits',o.id))}
+close();await load();toast('Item deleted')},
+ai:(v,b)=>autoID(b),google,
+lens:()=>{const bytes=Uint8Array.from(atob(draft.photo.split(',')[1]),c=>c.charCodeAt(0)),files=[new File([bytes],'item.jpg',{type:'image/jpeg'})];
+if(navigator.canShare?.({files}))navigator.share({files}).catch(e=>{if(e.name!=='AbortError')toast('Sharing failed. Use Search by description.')});else google()},
+gen:generate,lock:v=>{locks[v]=!locks[v];render()},
+save:async()=>{const ids=CATS.map(c=>look[c]).filter(byId);
+if(outfits.some(o=>o.ids.join()===ids.join()))return toast('Already saved');
+await put('outfits',{id:uid(),ids});await load();toast('Outfit saved')},
+show:v=>{look={};locks={};outfits.find(o=>o.id===v).ids.map(byId).filter(Boolean).forEach(i=>{look[i.category]=i.id;if(i.category in use)use[i.category]=true});render();scrollTo(0,0)},
+unsave:async v=>{await del('outfits',v);await load()},
+key:()=>{const k=$('#key').value.trim();if(!k)return toast('Paste a key first');localStorage.setItem(KEY,k);render();toast('Key saved')},
+nokey:()=>{localStorage.removeItem(KEY);render()}};
+
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
+try{await actions[b.dataset.a](b.dataset.v,b)}catch(err){console.error(err);toast('Could not complete that. Your iPhone storage may be full.')}});
+document.addEventListener('input',e=>{const k=e.target.dataset.k;if(k&&draft)draft[k]=e.target.value});
+document.addEventListener('change',e=>{if(e.target.id==='brand'){brand=e.target.value;render()}});
+$('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+try{const photo=await compress(f);
+draft=draft?{...draft,photo}:{id:uid(),photo,name:'',brand:'',category:cat==='All'?'Top':cat,color:'Black',style:'Casual'};sheet()}
+catch{toast('That photo could not be opened. Try another one.')}};
+
+open_().then(d=>{db=d;return load()}).catch(()=>{$('#app').innerHTML='<p class="empty">Storage is unavailable. Turn off Private Browsing and reload.</p>'});
+navigator.storage?.persist?.();
+navigator.serviceWorker?.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
