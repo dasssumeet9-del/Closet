@@ -77,16 +77,17 @@ const opts=(a,v)=>a.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).
 const chips=(a,v,act)=>`<div class="chips">${a.map(x=>`<button class="${x===v?'on':''}" data-a="${act}" data-v="${x}">${x}</button>`).join('')}</div>`;
 
 const ago=i=>{if(!i.worn)return 'Never worn';const d=Math.round((new Date().setHours(0,0,0,0)-new Date(i.worn).setHours(0,0,0,0))/864e5);return d?`Worn ${d}d ago`:'Worn today'};
+const kind=i=>i.category!=='Bottom'?'':i.kind||(/jean|denim/i.test(i.name)?'Jeans':/shorts\b/i.test(i.name)?'Shorts':'Pants');
 function closet(){
 const brands=[...new Set(items.map(i=>i.brand).filter(Boolean))].sort();
 if(brand!=='All'&&!brands.includes(brand))brand='All';
-const list=items.filter(i=>(cat==='All'||i.category===cat)&&(brand==='All'||i.brand===brand)&&(laundry==='All'||!!i.dirty===(laundry==='Dirty'))).sort((a,b)=>stale?(a.worn||0)-(b.worn||0):b.id.localeCompare(a.id));
+const list=items.filter(i=>(cat==='All'||i.category===cat||kind(i)===cat)&&(brand==='All'||i.brand===brand)&&(laundry==='All'||!!i.dirty===(laundry==='Dirty'))).sort((a,b)=>stale?(a.worn||0)-(b.worn||0):b.id.localeCompare(a.id));
 return `<header><h1>Closet</h1><button class="p" data-a="add">+ Add Item</button></header>
 
 
 <details id="filters" ${more?'open':''}><summary>Find items${term||cat!=='All'||brand!=='All'||laundry!=='All'||stale?' (filtered)':''}</summary>
 <input type="search" id="find" class="w" placeholder="Search my closet" aria-label="Search my closet" value="${esc(term)}">
-${chips(['All',...CATS],cat,'cat')}
+${chips(['All','Top','Hoodie/Jacket','Bottom','Jeans','Shorts',...CATS.slice(3)],cat,'cat')}
 <select id="brand" class="w" aria-label="Filter by brand"><option value="All">All brands</option>${opts(brands,brand)}</select>
 
 <div class="chips" style="margin-top:10px">${['All','Clean','Dirty'].map(v=>`<button class="${v===laundry?'on':''}" data-a="laundry" data-v="${v}">${v} (${items.filter(i=>v==='All'||!!i.dirty===(v==='Dirty')).length})</button>`).join('')}</div>
@@ -156,7 +157,7 @@ $('#sheet').innerHTML=`<header><button data-a="close">Cancel</button></header>
 <img src="${d.photo}" alt="Item photo"><button class="w" data-a="photo">Change photo</button>
 ${localStorage.getItem(KEY)?'<button class="p w" data-a="ai">Auto-ID with AI</button>':''}
 <button class="p w" data-a="store">Save item</button>
-${inp('name','Name')}${inp('brand','Brand')}${sel('category','Category',CATS)}${sel('color','Primary color',COLORS)}${sel('style','Style',STYLES)}
+${inp('name','Name')}${inp('brand','Brand')}${sel('category','Category',CATS)}${d.category==='Bottom'?`<label>Bottom type<select data-k="kind">${opts(['Pants','Jeans','Shorts'],kind(d))}</select></label>`:''}${sel('color','Primary color',COLORS)}${sel('style','Style',STYLES)}
 <button class="w" data-a="fav">${d.fav?'♥ Favourite (tap to remove)':'♡ Add to favourites'}</button>
 <button class="w" data-a="rare">${d.rare?'▽ Showing less often (tap to turn off)':'Show less often'}</button>
 <button class="w" data-a="block">${d.blocked?'⊘ Blocked from suggestions (tap to allow)':'Block from suggestions'}</button>
@@ -320,9 +321,10 @@ document.addEventListener('toggle',e=>{if(e.target.id==='filters')more=e.target.
 document.addEventListener('input',e=>{const k=e.target.dataset.k;if(k&&draft)draft[k]=e.target.value;if(e.target.id==='find'){term=e.target.value;search()}});
 document.addEventListener('change',e=>{const day=e.target.dataset.day;if(day&&e.target.value){week[day]=e.target.value==='now'?Object.values(look):[...outfits.find(o=>o.id===e.target.value).ids];saveWeek()}
 if(e.target.id==='restore'&&e.target.files[0])restore(e.target.files[0]);
+if(e.target.dataset.k==='category'&&draft){draft.category=e.target.value;sheet()}
 if(e.target.id==='brand'){brand=e.target.value;render()}});
 async function openNew(f){try{const photo=await compress(f);
-draft={id:uid(),photo,name:'',brand:'',category:cat==='All'?'Top':cat,color:'Black',style:'Casual'};sheet();$('#sheet').scrollTop=0;
+draft={id:uid(),photo,name:'',brand:'',category:CATS.includes(cat)?cat:cat==='All'?'Top':'Bottom',kind:['Jeans','Shorts'].includes(cat)?cat:'',color:'Black',style:'Casual'};sheet();$('#sheet').scrollTop=0;
 if(queue.length)toast(queue.length+' more after this one. Cancel skips this photo.')}
 catch{toast('A photo could not be opened.');next()}}
 function next(){if(queue.length)openNew(queue.shift())}
