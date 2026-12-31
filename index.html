@@ -42,7 +42,8 @@ nav button{flex:1;background:none;border:0;min-height:60px;color:var(--m)}nav .o
 #sheet img{width:100%;max-height:320px;object-fit:contain;background:var(--c);border-radius:18px}
 label{display:block;color:var(--m);font-size:13px;margin-top:12px}
 label>*{display:block;width:100%;margin-top:4px;color:#fff;font-size:16px}
-#toast{position:fixed;z-index:3;left:16px;right:16px;top:calc(var(--t) + 8px);background:#fff;color:#000;border-radius:14px;padding:14px;display:none}
+summary{min-height:44px;line-height:44px;color:var(--m)}
+#toast{pointer-events:none;position:fixed;z-index:3;left:16px;right:16px;bottom:calc(var(--b) + 72px);background:#fff;color:#000;border-radius:14px;padding:14px;display:none}
 @keyframes in{from{opacity:0;transform:translateY(8px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -60,7 +61,7 @@ COLORS=['Black','White','Grey','Light Grey','Dark Grey','Navy','Beige','Cream','
 NEUTRAL=COLORS.slice(0,10),KEY='geminiKey';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let db,items=[],outfits=[],tab='Closet',cat='All',brand='All',draft,look={},locks={},use={'Hoodie/Jacket':true,Accessory:true,Sunglasses:true,Watch:true},laundry='All',weather='Mild',stale=false,term='',queue=[],out=false,history_=JSON.parse(localStorage.getItem('history')||'[]'),pairs={},banned=JSON.parse(localStorage.getItem('banned')||'[]'),week=JSON.parse(localStorage.getItem('week')||'{}'),vibe='Any',timer;
+let db,items=[],outfits=[],tab='Closet',cat='All',brand='All',draft,look={},locks={},use={'Hoodie/Jacket':true,Accessory:true,Sunglasses:true,Watch:true},laundry='All',weather='Mild',stale=false,more=false,term='',queue=[],out=false,history_=JSON.parse(localStorage.getItem('history')||'[]'),pairs={},banned=JSON.parse(localStorage.getItem('banned')||'[]'),week=JSON.parse(localStorage.getItem('week')||'{}'),vibe='Any',timer;
 
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(timer);timer=setTimeout(()=>t.style.display='none',4000)}
 function open_(){return new Promise((ok,no)=>{const r=indexedDB.open('closet',1);
@@ -83,11 +84,14 @@ const list=items.filter(i=>(cat==='All'||i.category===cat)&&(brand==='All'||i.br
 return `<header><h1>Closet</h1><button class="p" data-a="add">+ Add Item</button></header>
 <form class="row" id="quick" style="margin-bottom:10px"><input id="q" required autocomplete="off" placeholder="e.g. white Air Force 1s" aria-label="Quick add an item" style="flex:1;min-width:0"><button>Add</button></form>
 ${chips(['All',...CATS],cat,'cat')}
-<select id="brand" class="w" aria-label="Filter by brand"><option value="All">All brands</option>${opts(brands,brand)}</select>
-<div class="chips" style="margin-top:10px">${['All','Clean','Dirty'].map(v=>`<button class="${v===laundry?'on':''}" data-a="laundry" data-v="${v}">${v} (${items.filter(i=>v==='All'||!!i.dirty===(v==='Dirty')).length})</button>`).join('')}</div>
-${items.some(i=>i.dirty)?'<button class="w" data-a="wash">Laundry done: mark all clean</button>':''}
-<button class="w" data-a="stale">${stale?'Sorted: least recently worn':'Sorted: newest first'}</button>
 <input type="search" id="find" class="w" placeholder="Search my closet" aria-label="Search my closet" value="${esc(term)}">
+<details id="filters" ${more?'open':''}><summary>Filters and sorting${brand!=='All'||laundry!=='All'||stale?' (on)':''}</summary>
+<select id="brand" class="w" aria-label="Filter by brand"><option value="All">All brands</option>${opts(brands,brand)}</select>
+
+<div class="chips" style="margin-top:10px">${['All','Clean','Dirty'].map(v=>`<button class="${v===laundry?'on':''}" data-a="laundry" data-v="${v}">${v} (${items.filter(i=>v==='All'||!!i.dirty===(v==='Dirty')).length})</button>`).join('')}</div>
+<button class="w" data-a="stale">${stale?'Sorted: least recently worn':'Sorted: newest first'}</button>
+</details>
+${items.some(i=>i.dirty)?'<button class="w" data-a="wash">Laundry done: mark all clean</button>':''}
 <div class="grid">${list.map(i=>`<div data-n="${esc((i.name+' '+i.brand+' '+i.color).toLowerCase())}"><button class="card" data-a="edit" data-v="${i.id}"><img src="${i.photo}" alt="" loading="lazy"><div>${i.fav?'♥ ':''}${i.blocked?'⊘ ':''}${esc(i.name)}<small>${i.dirty?'Dirty · ':''}${esc(i.brand||'Unknown')}</small><small>${ago(i)}</small></div></button><div class="row" style="margin-top:6px"><button data-a="style" data-v="${i.id}" aria-label="Style this">✨</button><button data-a="dirty" data-v="${i.id}" aria-label="${i.dirty?'Mark clean':'Mark dirty'}">${i.dirty?'🫧':'🧺'}</button></div></div>`).join('')}</div>
 ${list.length?'':`<p class="empty">${items.length?'No items match these filters.':'Your closet is empty. Tap + Add Item to photograph your first piece.'}</p>`}`}
 
@@ -204,27 +208,36 @@ async function quickAdd(t){const p=parse(t),d={id:uid(),photo:placeholder(t),...
 if(!p.category||!p.color){draft={...d,category:p.category||'Top',color:p.color||'Black'};sheet();return toast('Check the category and color, then save.')}
 try{await put('items',d);cat=brand='All';await load();toast('Added to '+p.category)}catch{toast('Could not save. Your iPhone storage may be full.')}}
 const LIGHT=['White','Light Grey','Beige','Cream','Tan','Light Blue','Yellow','Pink'],
-GOOD=['Blue|Light Blue','Maroon|Red','Green|Olive','Maroon|Olive','Blue|Orange','Blue|Teal','Maroon|Pink'],
 FIT={'Casual|Streetwear':2,'Athletic|Casual':1,'Athletic|Streetwear':1,'Casual|Formal':-2,'Formal|Streetwear':-4,'Athletic|Formal':-7};
 const neutral=i=>NEUTRAL.includes(i.color)||i.category==='Bottom'&&['Blue','Light Blue','Olive'].includes(i.color);
+const family=c=>({'Light Grey':'Grey','Dark Grey':'Grey','Light Blue':'Blue',Navy:'Blue',Maroon:'Red',Olive:'Green',Cream:'Beige',Tan:'Beige',Brown:'Beige'})[c]||c;
+const NEAR=['Orange|Red','Orange|Yellow','Green|Yellow','Green|Teal','Blue|Teal','Blue|Purple','Pink|Purple','Pink|Red'],OPPOSITE=['Green|Red','Blue|Orange','Purple|Yellow'];
 const key=(a,b)=>[a,b].sort().join('|');
 const weight=i=>['Accessory','Sunglasses','Watch'].includes(i.category)?.4:1;
 function score(set){let n=0,t=0;
-set.forEach((a,x)=>set.slice(x+1).forEach(b=>{const w=weight(a)*weight(b),an=neutral(a),bn=neutral(b);
-let p=a.style===b.style?4:FIT[key(a.style,b.style)]||0;
-p+=an&&bn?2:an||bn?2.5:a.color===b.color||GOOD.includes(key(a.color,b.color))?1:-7;
-n+=p*w;t+=w}));
+set.forEach((a,x)=>set.slice(x+1).forEach(b=>{const w=weight(a)*weight(b);
+const style=a.style===b.style?4:FIT[key(a.style,b.style)]||0;
+const A=family(a.color),B=family(b.color);
+const colour=A===B?3:neutral(a)&&neutral(b)?2:neutral(a)||neutral(b)?2.5:NEAR.includes(key(A,B))?1:OPPOSITE.includes(key(A,B))?0:-6;
+n+=(style+colour)*w;t+=w}));
 n/=t||1;
 const get=c=>set.find(i=>i.category===c),top=get('Top'),low=get('Bottom'),shoe=get('Shoes'),layer=get('Hoodie/Jacket');
-const acc=new Set(set.filter(i=>weight(i)===1&&!neutral(i)).map(i=>i.color));
-if(acc.size===1)n+=2;if(acc.size>2)n-=5;
-if(top&&low&&LIGHT.includes(top.color)!==LIGHT.includes(low.color))n+=1.5;
-if(shoe&&[top,layer].some(i=>i&&i.color===shoe.color))n+=1.5;
+const accents=[...new Set(set.filter(i=>!neutral(i)).map(i=>family(i.color)))];
+// one accent colour is ideal; two should be related; three or more is busy
+if(accents.length===1)n+=2;
+if(accents.length===2&&!NEAR.includes(key(...accents)))n-=2;
+if(accents.length>2)n-=6;
+// keep the whole outfit to about three colour families
+n-=2*Math.max(0,new Set(set.filter(i=>weight(i)===1).map(i=>family(i.color))).size-3);
+if(set.some(i=>i.color==='Multi')&&accents.length>1)n-=2;
+if(top&&low&&LIGHT.includes(top.color)!==LIGHT.includes(low.color))n+=1;
+// repeat the shoe colour higher up
+if(shoe&&[top,layer].some(i=>i&&family(i.color)===family(shoe.color)))n+=1.5;
 if(vibe!=='Any')set.forEach(i=>n+=(i.style===vibe?12:-18)*weight(i)/set.length);
 set.forEach(i=>{if(i.fav)n+=weight(i);n+=Math.min(i.wears||0,6)*.25*weight(i)});
 set.forEach(a=>set.forEach(b=>{if(a.id<b.id)n+=Math.min(pairs[a.id+b.id]||0,3)*.4}));
 if(out){set.forEach(i=>{n+=(i.style==='Athletic'?-8:i.style==='Casual'?0:2)*weight(i)+(i.fav?2:0)});
-if(layer)n+=1.5;if(acc.size===1)n+=2}
+if(layer)n+=1.5;if(accents.length===1)n+=2}
 return n}
 
 let seen=new Set();
@@ -312,6 +325,7 @@ nokey:()=>{localStorage.removeItem(KEY);render()}};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
 try{await actions[b.dataset.a](b.dataset.v,b)}catch(err){console.error(err);toast('Could not complete that. Your iPhone storage may be full.')}});
 document.addEventListener('submit',e=>{if(e.target.id!=='quick')return;e.preventDefault();const t=$('#q').value.trim();if(t){$('#q').value='';quickAdd(t)}});
+document.addEventListener('toggle',e=>{if(e.target.id==='filters')more=e.target.open},true);
 document.addEventListener('input',e=>{const k=e.target.dataset.k;if(k&&draft)draft[k]=e.target.value;if(e.target.id==='find'){term=e.target.value;search()}});
 document.addEventListener('change',e=>{const day=e.target.dataset.day;if(day&&e.target.value){week[day]=e.target.value==='now'?Object.values(look):[...outfits.find(o=>o.id===e.target.value).ids];saveWeek()}
 if(e.target.id==='restore'&&e.target.files[0])restore(e.target.files[0]);
