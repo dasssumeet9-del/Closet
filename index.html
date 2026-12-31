@@ -230,20 +230,22 @@ return n}
 let seen=new Set();
 const CORE=['Top','Hoodie/Jacket','Bottom','Shoes'];
 const sig=o=>CATS.map(c=>o[c]||'').join();
-function sample(keep,boost=Math.random()<.7){
+function sample(keep,boost=Math.random()<.7,avoid={}){
 pairs={};history_.forEach(h=>h.forEach(a=>h.forEach(b=>{if(a<b)pairs[a+b]=(pairs[a+b]||0)+1})));
 const active=CATS.filter(c=>keep[c]||(c==='Hoodie/Jacket'&&weather!=='Mild'?weather==='Cold':use[c]!==false));
 const pools=active.map(c=>{if(keep[c]&&byId(look[c]))return[c,[byId(look[c])]];
-const a=items.filter(i=>i.category===c&&!i.dirty&&!i.blocked),f=a.filter(i=>i.fav);return[c,boost&&f.length?f:a]}).filter(p=>p[1].length);
+let a=items.filter(i=>i.category===c&&!i.dirty&&!i.blocked);
+if(a.some(i=>i.id!==avoid[c]))a=a.filter(i=>i.id!==avoid[c]);else if(c==='Hoodie/Jacket'&&avoid[c]&&weather==='Mild'&&!out)a=[];
+const f=a.filter(i=>i.fav);return[c,boost&&f.length?f:a]}).filter(p=>p[1].length);
 const all=new Map();
 for(let n=0;pools.length&&n<1500;n++){const set=pools.map(p=>p[1][Math.random()*p[1].length|0]),o={};
 pools.forEach((p,k)=>o[p[0]]=set[k].id);const ids=Object.values(o);
 if(!banned.some(b=>b.every(id=>ids.includes(id))))all.set(sig(o),{o,s:score(set)})}
 return all}
 function generate(){
-const all=sample(locks),prev=sig(look);
+const all=sample(locks,Math.random()<.7,look),prev=sig(look);
 if(!all.size)return toast('No outfit available. Add clothes, do laundry or allow blocked combos.');
-const only=all.size===1;all.delete(prev);
+const only=CATS.every(c=>locks[c]||items.filter(i=>i.category===c&&!i.dirty&&!i.blocked).length<2);all.delete(prev);
 const ranked=[...all].sort((a,b)=>b[1].s-a[1].s);
 const good=ranked.filter(([,c],n)=>n<4||c.s>=ranked[0][1].s-2);
 let fresh=good.filter(([k])=>!seen.has(k));
