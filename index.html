@@ -158,6 +158,7 @@ ${localStorage.getItem(KEY)?'<button class="p w" data-a="ai">Auto-ID with AI</bu
 <button class="p w" data-a="store">Save item</button>
 ${inp('name','Name')}${inp('brand','Brand')}${sel('category','Category',CATS)}${sel('color','Primary color',COLORS)}${sel('style','Style',STYLES)}
 <button class="w" data-a="fav">${d.fav?'♥ Favourite (tap to remove)':'♡ Add to favourites'}</button>
+<button class="w" data-a="rare">${d.rare?'▽ Showing less often (tap to turn off)':'Show less often'}</button>
 <button class="w" data-a="block">${d.blocked?'⊘ Blocked from suggestions (tap to allow)':'Block from suggestions'}</button>
 <button class="w" data-a="lens">Search Brand (Google Lens)</button>
 <small style="margin-top:6px">Choose the Google app in the share menu to search the photo.</small>
@@ -236,6 +237,8 @@ pairs={};history_.forEach(h=>h.forEach(a=>h.forEach(b=>{if(a<b)pairs[a+b]=(pairs
 const active=CATS.filter(c=>keep[c]||(c==='Hoodie/Jacket'&&weather!=='Mild'?weather==='Cold':use[c]!==false));
 const pools=active.map(c=>{if(keep[c]&&byId(look[c]))return[c,[byId(look[c])]];
 let a=items.filter(i=>i.category===c&&!i.dirty&&!i.blocked);
+// "show less often" pieces only join the pool about 1 roll in 4
+if(a.some(i=>!i.rare)&&Math.random()<.75)a=a.filter(i=>!i.rare);
 if(a.some(i=>i.id!==avoid[c]))a=a.filter(i=>i.id!==avoid[c]);else if(c==='Hoodie/Jacket'&&avoid[c]&&weather==='Mild'&&!out)a=[];
 const f=a.filter(i=>i.fav);return[c,boost&&f.length?f:a]}).filter(p=>p[1].length);
 const all=new Map();
@@ -289,10 +292,10 @@ close();await load();toast('Item deleted')},
 ai:(v,b)=>autoID(b),google,
 lens:()=>{const bytes=Uint8Array.from(atob(draft.photo.split(',')[1]),c=>c.charCodeAt(0)),files=[new File([bytes],'item.jpg',{type:'image/jpeg'})];
 if(navigator.canShare?.({files}))navigator.share({files}).catch(e=>{if(e.name!=='AbortError')toast('Sharing failed. Use Search by description.')});else google()},
-gen:generate,block:()=>{draft.blocked=!draft.blocked;sheet()},
+gen:generate,rare:()=>{draft.rare=!draft.rare;if(draft.rare)draft.fav=false;sheet()},block:()=>{draft.blocked=!draft.blocked;sheet()},
 goout:()=>{const u=use;use=Object.fromEntries(Object.keys(u).map(k=>[k,true]));out=true;try{generate()}finally{use=u;out=false;render()}},weather:v=>{weather=v;render()},stale:()=>{stale=!stale;render()},autofill,
 style:v=>{const i=byId(v);if(i.dirty)return toast('That item is dirty. Mark it clean first.');look={[i.category]:v};locks={[i.category]:true};if(i.category in use)use[i.category]=true;tab='Outfits';render();generate();scrollTo(0,0)},
-fav:()=>{draft.fav=!draft.fav;sheet()},
+fav:()=>{draft.fav=!draft.fav;if(draft.fav)draft.rare=false;sheet()},
 wore:async()=>{const worn=Object.values(look).filter(byId);if(!worn.length)return;for(const i of Object.values(look).map(byId).filter(Boolean)){i.worn=Date.now();i.wears=(i.wears||0)+1;if(['Top','Hoodie/Jacket','Bottom'].includes(i.category)){i.dirty=true;delete look[i.category];delete locks[i.category]}await put('items',i)}history_=[...history_,worn].slice(-100);localStorage.setItem('history',JSON.stringify(history_));await load();toast('Logged. Clothes moved to dirty.')},
 ban:()=>{const ids=CORE.map(c=>look[c]).filter(byId);if(ids.length<2)return toast('Generate a fuller outfit first.');banned.push(ids);localStorage.setItem('banned',JSON.stringify(banned));locks={};generate()},
 unban:()=>{banned=[];localStorage.removeItem('banned');render()},
